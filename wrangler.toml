@@ -10,4 +10,4 @@ not_found_handling = "404-page"
 run_worker_first = ["/api/*", "/telegram/*", "/sitemap.xml", "/robots.txt", "/", "/index", "/index.html", "/watch", "/watch.html", "/videos", "/videos.html", "/categories", "/categories.html"]
 
 [triggers]
-crons = ["0 * * * *"]
+crons = ["*/15 * * * *"]
