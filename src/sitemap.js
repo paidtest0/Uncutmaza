@@ -518,8 +518,6 @@ export async function resolveFreshSeriesFromLoc(loc, db, existingItem = null) {
   }
 }
 
-/* ---------------- EDGE-CACHED THUMBNAIL PROXY ---------------- */
-
 export async function handleThumbProxy(request, ctx) {
   const url = new URL(request.url);
   const target = (url.searchParams.get('u') || '').trim();
@@ -567,8 +565,6 @@ export async function handleThumbProxy(request, ctx) {
 
   return new Response('Image unavailable', { status: 404 });
 }
-
-/* ---------------- SIGNED STREAM PROXY (REFERER + RANGE + HLS) ---------------- */
 
 async function getStreamHmacKey(env) {
   if (cachedStreamHmacKey) return cachedStreamHmacKey;
@@ -777,8 +773,6 @@ export async function handleSignedStreamProxy(request, ctx) {
   }
 }
 
-/* ---------------- CATEGORY & BATCH TAG HELPERS ---------------- */
-
 function findMatchingExistingCategory(categoriesList, title, desc, loc) {
   const hay = `${title} ${desc} ${loc}`.toLowerCase();
   for (const cat of categoriesList) {
@@ -904,8 +898,6 @@ async function repairMissingThumbnails(db, maxRepairs = 3) {
   }
   return repaired;
 }
-
-/* ---------------- SITEMAP + RSS PARSER ---------------- */
 
 async function parseFeedOrSitemap(feedUrl, maxItems = 2000) {
   const xml = await fetchTextLimited(feedUrl, 1500000, 12000);
@@ -1061,6 +1053,7 @@ export async function purgePublicFeedCache(origin = 'https://uncutmoza.com') {
   const urlsToPurge = [
     `${cleanOrigin}/`,
     `${cleanOrigin}/index.html`,
+    `${cleanOrigin}/api/public/config`,
     `${cleanOrigin}/api/series?limit=24&page=1&sort=newest`,
     `${cleanOrigin}/api/series?limit=24&page=1&sort=popular`,
     `${cleanOrigin}/api/series?featured=true&limit=8`,
@@ -1079,6 +1072,14 @@ export async function runSitemapSync(db, { force = false, origin = '' } = {}) {
   const cfg = cfgRow?.value || {};
   if (!force && cfg.enabled !== true) {
     return { ok: true, skipped: true, reason: 'Sitemap auto-sync is disabled.' };
+  }
+
+  if (!force && cfg.last_synced_at) {
+    const intervalMins = Math.max(15, Number.parseInt(cfg.sync_interval_minutes || '60', 10) || 60);
+    const lastMs = Date.parse(cfg.last_synced_at);
+    if (Number.isFinite(lastMs) && Date.now() - lastMs < intervalMins * 60_000 - 45_000) {
+      return { ok: true, skipped: true, reason: `Waiting for ${intervalMins}m interval.` };
+    }
   }
 
   let externalFetches = 0;
