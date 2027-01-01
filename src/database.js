@@ -14,15 +14,18 @@ function buildQueryParams({ select = '*', filters = {}, or = '', order = '', lim
 }
 
 export function createDb(env) {
-  const baseUrl = String(env.SUPABASE_URL || '').replace(/\/+$/, '');
-  const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY || '';
-  const anonKey = env.SUPABASE_ANON_KEY || serviceKey;
+  const baseUrl = String(env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const anonKey = String(env.SUPABASE_ANON_KEY || serviceKey).trim();
+  const isJwtServiceKey = serviceKey.split('.').length === 3;
 
   async function rest(path, options = {}) {
     const url = `${baseUrl}/rest/v1/${path}`;
     const headers = new Headers(options.headers || {});
     headers.set('apikey', serviceKey);
-    headers.set('Authorization', `Bearer ${serviceKey}`);
+    if (isJwtServiceKey) {
+      headers.set('Authorization', `Bearer ${serviceKey}`);
+    }
     if (options.body && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
     }
