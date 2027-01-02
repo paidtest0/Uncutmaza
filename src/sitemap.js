@@ -3,24 +3,10 @@ import { isValidHttpUrl, sanitizeText, slugify } from './utils.js';
 let cachedStreamHmacKey = null;
 
 const SEO_KEYWORD_TAGS = [
-  'hindi', 'ullu', 'primeshots', 'altbalaji', 'nuefliks', 'kooku', 'moodx', 'hothit',
-  'voovi', 'desi', 'uncut', 'webseries', 'romantic', 'drama', 'bhabhi', 'aunty',
-  'indian', 'south', 'tamil', 'telugu', 'bengali', 'bhojpuri', 'full', 'episodes', 'hd',
-];
-
-const OTT_PATTERNS = [
-  { name: 'Ullu', rx: /\bullu\b/i },
-  { name: 'PrimeShots', rx: /\bprime\s*shots?\b/i },
-  { name: 'AltBalaji', rx: /\balt\s*balaji\b|\baltt\b/i },
-  { name: 'Nuefliks', rx: /\bnuefliks\b/i },
-  { name: 'Kooku', rx: /\bkooku\b/i },
-  { name: 'MoodX', rx: /\bmood\s*x\b/i },
-  { name: 'HotHit', rx: /\bhot\s*hit\b/i },
-  { name: 'Voovi', rx: /\bvoovi\b/i },
-  { name: 'Rabbit', rx: /\brabbit\b/i },
-  { name: 'Fliz', rx: /\bfliz\b|\bflizmovies\b/i },
-  { name: 'Besharams', rx: /\bbesharams?\b/i },
-  { name: 'Hunter', rx: /\bhunters?\b/i },
+  'hindi', 'desi', 'tamil', 'telugu', 'bengali', 'punjabi', 'bhojpuri', 'marathi',
+  'romantic', 'couple', 'webseries', 'shorts', 'reels', 'originals', 'drama',
+  'bhabhi', 'aunty', 'hd', '1080p', '4k', 'full', 'episode', 'indian', 'south',
+  'photos', 'gallery', 'pics',
 ];
 
 function cleanXmlText(str) {
@@ -132,12 +118,12 @@ function parseDurationSeconds(raw) {
 function slugToTitle(urlStr) {
   try {
     const pathname = new URL(urlStr).pathname.replace(/^\/+|\/+$/g, '');
-    const last = pathname.split('/').pop() || 'Web Series';
+    const last = pathname.split('/').pop() || 'Video';
     return decodeURIComponent(last)
       .replace(/[-_]+/g, ' ')
       .replace(/\b\w/g, (c) => c.toUpperCase());
   } catch {
-    return 'Web Series';
+    return 'Video';
   }
 }
 
@@ -163,22 +149,18 @@ function extractCategoryFromUrl(urlStr) {
   return '';
 }
 
-function detectOttNetwork(title, desc, catName, loc, defaultOtt = '') {
-  const hay = `${title} ${desc} ${catName} ${loc}`;
-  for (const p of OTT_PATTERNS) {
-    if (p.rx.test(hay)) return p.name;
-  }
-  return defaultOtt || 'Hindi Web Series';
-}
-
 function isNonPostSitemapUrl(urlStr) {
   const lower = String(urlStr || '').toLowerCase();
-  return /(?:page|photos_tag|category|post_tag|tag|author|actors|vid_actor|vid_director|vid_playlist|product_cat|elementor)-?sitemap/i.test(
+  return /(?:page|photos_tag|category|post_tag|tag|author|actors|vid_actor|vid_director|vid_playlist|vid_series|product_cat|elementor)-?sitemap/i.test(
     lower
   );
 }
 
-function buildAutoTags(title, catName, ottName, explicitTags = []) {
+function isPhotoSitemapOrUrl(smUrl, locUrl = '') {
+  return /\/photos[-_]?sitemap/i.test(String(smUrl || '')) || /\/photos?\//i.test(String(locUrl || ''));
+}
+
+function buildAutoTags(title, catName, explicitTags = []) {
   const map = new Map();
   const addTag = (raw) => {
     const clean = sanitizeText(cleanXmlText(raw), 36);
@@ -186,24 +168,23 @@ function buildAutoTags(title, catName, ottName, explicitTags = []) {
     const lower = clean.toLowerCase();
     if (/leaked|hidden[\s_-]?cam|underage|minor|rape|forced/i.test(lower)) return;
     const sl = slugify(clean, false);
-    if (sl && !map.has(sl) && map.size < 7) {
+    if (sl && !map.has(sl) && map.size < 6) {
       map.set(sl, { name: clean.replace(/\b\w/g, (c) => c.toUpperCase()), slug: sl });
     }
   };
 
   for (const t of explicitTags) addTag(t);
-  if (ottName) addTag(ottName);
   if (catName) addTag(catName);
 
   const lowerTitle = String(title || '').toLowerCase();
   for (const kw of SEO_KEYWORD_TAGS) {
     if (lowerTitle.includes(kw)) addTag(kw);
   }
-  if (map.size < 2) addTag('Uncut Web Series');
+  if (map.size < 2) addTag('HD');
   return Array.from(map.values());
 }
 
-function buildSeoDescription(title, rawDesc, catName, ottName, epCount, tags) {
+function buildSeoDescription(title, rawDesc, catName, tags, isPhoto = false) {
   const cleaned = sanitizeText(cleanXmlText(rawDesc), 500);
   const isGeneric =
     !cleaned ||
@@ -212,10 +193,12 @@ function buildSeoDescription(title, rawDesc, catName, ottName, epCount, tags) {
 
   if (!isGeneric) return cleaned;
 
-  const studio = ottName || catName || 'Uncut Web Series';
-  const epLabel = epCount > 1 ? `all ${epCount} episodes` : 'full episode';
-  const tagText = tags.length ? tags.map((t) => t.name).slice(0, 4).join(', ') : 'HD Web Series';
-  return `Watch and download ${title} (${studio}) ${epLabel} in one place free in HD on UncutMoza. Stream ${tagText} with zero sign-up and fast mobile playback.`;
+  const catLabel = catName || (isPhoto ? 'Photos' : 'Exclusive Originals');
+  const tagText = tags.length ? tags.map((t) => t.name).slice(0, 4).join(', ') : 'HD Quality';
+  if (isPhoto) {
+    return `${title} — Browse full HD photo gallery inside ${catLabel} on DesiXplay.site. Explore ${tagText} sets optimized for fast mobile viewing.`;
+  }
+  return `${title} — Watch in smooth HD quality inside ${catLabel} on DesiXplay.site. Explore ${tagText} clips and related series optimized for fast mobile streaming.`;
 }
 
 function normalizeUrl(raw, baseUrl = '') {
@@ -238,13 +221,13 @@ function normalizeUrl(raw, baseUrl = '') {
 
 function isLikelyStreamOrEmbed(urlStr) {
   if (!urlStr || !/^https?:\/\//i.test(urlStr)) return false;
-  if (/googletagmanager\.com|google-analytics\.com|doubleclick\.net|facebook\.com\/plugins|platform\.twitter|histats\.com/i.test(urlStr)) {
+  if (/googletagmanager\.com|google-analytics\.com|doubleclick\.net|facebook\.com\/plugins|platform\.twitter/i.test(urlStr)) {
     return false;
   }
   if (/\.(?:jpg|jpeg|png|webp|gif|svg|css|js|ico|woff2?|ttf)(?:[?#]|$)/i.test(urlStr)) return false;
   if (/\.(?:mp4|m3u8|webm|mov|m4v|ts)(?:[?#]|$)/i.test(urlStr)) return true;
   if (/\/(?:e|embed|embed-|stream|video|media|play|player|hls|dl|v)\//i.test(urlStr)) return true;
-  if (/streamta|streamtape|dood|filemoon|vidhide|streamwish|mixdrop|voe\.sx|upstream|lulustream|mediadelivery|abyss\.to/i.test(urlStr)) {
+  if (/streamta|streamtape|dood|filemoon|vidhide|streamwish|mixdrop|voe\.sx|upstream|lulustream|mediadelivery/i.test(urlStr)) {
     return true;
   }
   return false;
@@ -332,6 +315,13 @@ function extractThumbFromHtml(normHtml, baseUrl) {
     if (isLikelyGoodThumbUrl(candidate)) return candidate;
   }
 
+  const bgRx = /background-image\s*:\s*url\(["']?([^"')]+)["']?\)/gi;
+  let bgMatch;
+  while ((bgMatch = bgRx.exec(bodyHtml)) !== null) {
+    const candidate = normalizeUrl(bgMatch[1], baseUrl);
+    if (isLikelyGoodThumbUrl(candidate)) return candidate;
+  }
+
   const imgJpgRx = /<img[^>]+(?:data-full-src|data-src|data-lazy-src|data-original|data-litespeed-src|src)=["']([^"']+\.(?:jpg|jpeg|webp|avif)(?:\?[^"']*)?)["']/gi;
   let imgMatch;
   while ((imgMatch = imgJpgRx.exec(bodyHtml)) !== null) {
@@ -342,14 +332,54 @@ function extractThumbFromHtml(normHtml, baseUrl) {
   return '';
 }
 
+function extractGalleryImagesFromHtml(normHtml, baseUrl) {
+  let cleanHtml = normHtml
+    .replace(/<header\b[^>]*>[\s\S]*?<\/header>/gi, ' ')
+    .replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, ' ')
+    .replace(/<aside\b[^>]*>[\s\S]*?<\/aside>/gi, ' ')
+    .replace(/<footer\b[^>]*>[\s\S]*?<\/footer>/gi, ' ');
+
+  const relatedCut = cleanHtml.search(/class=["'][^"']*(?:related[-_]posts|yarpp|jp-relatedposts|comments-area|widget-area)[^"']*["']/i);
+  if (relatedCut > 200) {
+    cleanHtml = cleanHtml.slice(0, relatedCut);
+  }
+
+  const articleMatch = cleanHtml.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i);
+  const scopeHtml = articleMatch ? articleMatch[1] : cleanHtml;
+
+  const unique = [];
+  const seen = new Set();
+  const pushImg = (raw) => {
+    const abs = normalizeUrl(raw, baseUrl);
+    if (!isLikelyGoodThumbUrl(abs)) return;
+    if (!/\.(?:jpg|jpeg|webp|avif|png)(?:[?#]|$)/i.test(abs)) return;
+    if (/-\d{2,3}x\d{2,3}\.(?:jpg|jpeg|webp|png)$/i.test(abs)) return;
+    if (!seen.has(abs) && unique.length < 40) {
+      seen.add(abs);
+      unique.push(abs);
+    }
+  };
+
+  const imgTagRx = /<img[^>]+(?:data-full-src|data-large-file|data-orig-file|data-src|data-lazy-src|data-original|data-litespeed-src|src)=["']([^"']+)["']/gi;
+  let m;
+  while ((m = imgTagRx.exec(scopeHtml)) !== null) {
+    pushImg(m[1]);
+  }
+
+  const anchorImgRx = /<a[^>]+href=["']([^"']+\.(?:jpg|jpeg|webp|avif|png)(?:\?[^"']*)?)["']/gi;
+  while ((m = anchorImgRx.exec(scopeHtml)) !== null) {
+    pushImg(m[1]);
+  }
+
+  return unique;
+}
+
 export function isHlsStreamUrl(urlStr) {
   return /\.m3u8(?:[?#]|$)/i.test(String(urlStr || ''));
 }
 
-export function extractSeriesFromHtml(html, baseUrl = '') {
-  if (!html) {
-    return { streamUrl: '', streams: [], downloadUrl: '', thumbUrl: '', title: '', description: '', categoryName: '', tags: [], durationSeconds: 0 };
-  }
+export function extractVideoFromHtml(html, baseUrl = '') {
+  if (!html) return { streamUrl: '', thumbUrl: '', galleryImages: [], title: '', description: '', categoryName: '', tags: [], durationSeconds: 0 };
   const normHtml = html
     .replace(/\\\//g, '/')
     .replace(/\\u0026/gi, '&')
@@ -368,28 +398,27 @@ export function extractSeriesFromHtml(html, baseUrl = '') {
     /<iframe[^>]+(?:src|data-src|data-lazy-src|data-litespeed-src)=["']([^"']+)["']/gi,
   ];
 
-  const streamSet = new Set();
+  let streamUrl = '';
   for (const rx of streamPatterns) {
     let m;
     while ((m = rx.exec(normHtml)) !== null) {
       const candidate = normalizeUrl(m[1] || m[0], baseUrl);
-      if (isLikelyStreamOrEmbed(candidate) && !streamSet.has(candidate)) {
-        streamSet.add(candidate);
-        if (streamSet.size >= 15) break;
+      if (isLikelyStreamOrEmbed(candidate)) {
+        streamUrl = candidate;
+        break;
       }
     }
-    if (streamSet.size >= 15) break;
+    if (streamUrl) break;
   }
 
-  const streams = Array.from(streamSet);
-  const streamUrl = streams[0] || '';
-  const downloadUrl = streams.find((u) => /\.(?:mp4|webm|mov)(?:[?#]|$)/i.test(u)) || '';
   const thumbUrl = extractThumbFromHtml(normHtml, baseUrl);
+  const galleryImages = streamUrl ? [] : extractGalleryImagesFromHtml(normHtml, baseUrl);
 
   const durMatch =
     normHtml.match(/"duration"\s*:\s*["']([^"']+)["']/i) ||
     normHtml.match(/<meta[^>]+(?:property|itemprop)=["'](?:video:)?duration["'][^>]+content=["']([^"']+)["']/i) ||
-    normHtml.match(/data-duration=["']([^"']+)["']/i);
+    normHtml.match(/data-duration=["']([^"']+)["']/i) ||
+    normHtml.match(/class=["'][^"']*duration[^"']*["'][^>]*>\s*([0-9:]{3,8})\s*</i);
   const durationSeconds = durMatch ? parseDurationSeconds(durMatch[1]) : 0;
 
   const titleMatch =
@@ -407,6 +436,7 @@ export function extractSeriesFromHtml(html, baseUrl = '') {
     /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']article:section["']/i,
     /<meta[^>]+name=["']category["'][^>]+content=["']([^"']+)["']/i,
     /"articleSection"\s*:\s*"([^"]+)"/i,
+    /"genre"\s*:\s*"([^"]+)"/i,
     /<a[^>]+rel=["'][^"']*category[^"']*["'][^>]*>([^<]+)<\/a>/i,
     /<a[^>]+href=["'][^"']*\/category\/[^"']+["'][^>]*>([^<]+)<\/a>/i,
   ];
@@ -422,20 +452,21 @@ export function extractSeriesFromHtml(html, baseUrl = '') {
       }
     }
   }
-  if (!categoryName) categoryName = extractCategoryFromUrl(baseUrl);
+  if (!categoryName) {
+    categoryName = extractCategoryFromUrl(baseUrl);
+  }
 
   const tags = [];
   const tagMatches = normHtml.matchAll(/<meta[^>]+property=["']article:tag["'][^>]+content=["']([^"']+)["']/gi);
   for (const tm of tagMatches) {
     if (tm[1]) tags.push(tm[1]);
-    if (tags.length >= 6) break;
+    if (tags.length >= 5) break;
   }
 
   return {
     streamUrl,
-    streams,
-    downloadUrl,
     thumbUrl,
+    galleryImages,
     title: titleMatch ? cleanXmlText(titleMatch[1]) : '',
     description: descMatch ? cleanXmlText(descMatch[1]) : '',
     categoryName,
@@ -485,31 +516,24 @@ async function fetchTextLimited(url, maxBytes = 1500000, timeoutMs = 10000) {
   }
 }
 
-export async function resolveFreshSeriesFromLoc(loc, db, existingItem = null) {
+export async function resolveFreshVideoFromLoc(loc, db, existingVideo = null) {
   if (!isValidHttpUrl(loc)) return null;
   try {
     const html = await fetchTextLimited(loc, 260000, 8000);
-    const extracted = extractSeriesFromHtml(html, loc);
+    const extracted = extractVideoFromHtml(html, loc);
     if (!extracted.streamUrl && !extracted.thumbUrl) return null;
 
-    if (db && existingItem?.id) {
+    if (db && existingVideo?.id) {
       const updates = {};
-      if (extracted.streamUrl && !existingItem.streaming_url) updates.streaming_url = extracted.streamUrl;
-      if (extracted.streams.length > 1 && (!Array.isArray(existingItem.episodes) || existingItem.episodes.length <= 1)) {
-        updates.episodes = extracted.streams.map((sUrl, i) => ({
-          label: `Episode ${i + 1}`,
-          streaming_url: sUrl,
-          download_url: /\.(?:mp4|webm|mov)(?:[?#]|$)/i.test(sUrl) ? sUrl : '',
-        }));
-      }
+      if (extracted.streamUrl && !existingVideo.streaming_url) updates.streaming_url = extracted.streamUrl;
       const missingThumb =
-        !existingItem.thumbnail_url ||
-        existingItem.thumbnail_url.includes('og-cover.svg') ||
-        existingItem.thumbnail_url.toLowerCase().includes('flamingtext');
+        !existingVideo.thumbnail_url ||
+        existingVideo.thumbnail_url.includes('og-cover.svg') ||
+        existingVideo.thumbnail_url.toLowerCase().includes('flamingtext');
       if (extracted.thumbUrl && missingThumb) updates.thumbnail_url = extracted.thumbUrl;
-      if (extracted.durationSeconds > 0 && !existingItem.duration_seconds) updates.duration_seconds = extracted.durationSeconds;
+      if (extracted.durationSeconds > 0 && !existingVideo.duration_seconds) updates.duration_seconds = extracted.durationSeconds;
       if (Object.keys(updates).length > 0) {
-        await db.update('series', { id: `eq.${existingItem.id}` }, updates);
+        await db.update('videos', { id: `eq.${existingVideo.id}` }, updates);
       }
     }
     return extracted;
@@ -517,6 +541,8 @@ export async function resolveFreshSeriesFromLoc(loc, db, existingItem = null) {
     return null;
   }
 }
+
+/* ---------------- EDGE-CACHED THUMBNAIL PROXY ---------------- */
 
 export async function handleThumbProxy(request, ctx) {
   const url = new URL(request.url);
@@ -566,9 +592,11 @@ export async function handleThumbProxy(request, ctx) {
   return new Response('Image unavailable', { status: 404 });
 }
 
+/* ---------------- SIGNED STREAM PROXY (REFERER + RANGE + HLS) ---------------- */
+
 async function getStreamHmacKey(env) {
   if (cachedStreamHmacKey) return cachedStreamHmacKey;
-  const raw = env.CRON_SECRET || env.SUPABASE_SERVICE_ROLE_KEY || 'um-stream-key';
+  const raw = env.CRON_SECRET || env.SUPABASE_SERVICE_ROLE_KEY || 'avx-stream-key';
   cachedStreamHmacKey = await crypto.subtle.importKey(
     'raw',
     new TextEncoder().encode(raw),
@@ -594,11 +622,11 @@ function fromBase64Url(b64) {
   return new TextDecoder().decode(bytes);
 }
 
-export async function signStreamToken(env, { url, sourceUrl = '', seriesId = '' }) {
+export async function signStreamToken(env, { url, sourceUrl = '', videoId = '' }) {
   const payload = {
     u: url,
     l: sourceUrl,
-    v: seriesId,
+    v: videoId,
     exp: Date.now() + 3 * 60 * 60 * 1000,
   };
   const b64 = toBase64Url(JSON.stringify(payload));
@@ -677,7 +705,7 @@ async function fetchMediaWithReferers(targetUrl, sourceUrl, request) {
   return lastRes;
 }
 
-async function rewriteHlsPlaylist(text, baseUrl, sourceUrl, seriesId, env) {
+async function rewriteHlsPlaylist(text, baseUrl, sourceUrl, videoId, env) {
   const lines = text.split(/\r?\n/);
   const out = await Promise.all(
     lines.map(async (line) => {
@@ -690,7 +718,7 @@ async function rewriteHlsPlaylist(text, baseUrl, sourceUrl, seriesId, env) {
         for (const m of matches) {
           const abs = normalizeUrl(m[2], baseUrl);
           if (abs) {
-            const tok = await signStreamToken(env, { url: abs, sourceUrl, seriesId });
+            const tok = await signStreamToken(env, { url: abs, sourceUrl, videoId });
             updated = updated.replace(m[0], `URI="/api/media/stream?k=${encodeURIComponent(tok)}"`);
           }
         }
@@ -698,7 +726,7 @@ async function rewriteHlsPlaylist(text, baseUrl, sourceUrl, seriesId, env) {
       }
       const abs = normalizeUrl(trimmed, baseUrl);
       if (!abs) return line;
-      const tok = await signStreamToken(env, { url: abs, sourceUrl, seriesId });
+      const tok = await signStreamToken(env, { url: abs, sourceUrl, videoId });
       return `/api/media/stream?k=${encodeURIComponent(tok)}`;
     })
   );
@@ -720,7 +748,7 @@ export async function handleSignedStreamProxy(request, ctx) {
     let upstream = await fetchMediaWithReferers(target, sourceUrl, request);
 
     if ((!upstream || !upstream.ok || isHtmlResp(upstream)) && sourceUrl) {
-      const resolved = await resolveFreshSeriesFromLoc(sourceUrl, ctx.db, payload.v ? { id: payload.v } : null);
+      const resolved = await resolveFreshVideoFromLoc(sourceUrl, ctx.db, payload.v ? { id: payload.v } : null);
       if (resolved?.streamUrl && resolved.streamUrl !== target) {
         await upstream?.body?.cancel().catch(() => {});
         target = resolved.streamUrl;
@@ -773,6 +801,8 @@ export async function handleSignedStreamProxy(request, ctx) {
   }
 }
 
+/* ---------------- SMART DEDUPLICATED AUTO-CATEGORY & BATCH TAGS ---------------- */
+
 function findMatchingExistingCategory(categoriesList, title, desc, loc) {
   const hay = `${title} ${desc} ${loc}`.toLowerCase();
   for (const cat of categoriesList) {
@@ -792,14 +822,22 @@ async function resolveOrCreateCategory(db, categoryCache, categoriesList, rawCat
   if (cleanName) {
     const catSlug = slugify(cleanName, false);
     if (catSlug) {
-      if (categoryCache.bySlug.has(catSlug)) return categoryCache.bySlug.get(catSlug);
+      if (categoryCache.bySlug.has(catSlug)) {
+        return categoryCache.bySlug.get(catSlug);
+      }
       const lowerName = cleanName.toLowerCase();
-      if (categoryCache.byName.has(lowerName)) return categoryCache.byName.get(lowerName);
+      if (categoryCache.byName.has(lowerName)) {
+        return categoryCache.byName.get(lowerName);
+      }
 
-      const isOtt = OTT_PATTERNS.some((p) => p.rx.test(cleanName));
       const { data: createdRows } = await db.upsert(
         'categories',
-        { name: cleanName, slug: catSlug, is_active: true, is_ott_network: isOtt },
+        {
+          name: cleanName,
+          slug: catSlug,
+          is_active: true,
+          is_premium_only: false,
+        },
         'slug'
       );
 
@@ -845,18 +883,18 @@ async function batchAttachTags(db, pendingTagLinks) {
   for (const item of pendingTagLinks) {
     for (const t of item.tags) {
       const tid = slugToId.get(t.slug);
-      if (tid) joinRows.push({ series_id: item.seriesId, tag_id: tid });
+      if (tid) joinRows.push({ video_id: item.videoId, tag_id: tid });
     }
   }
   if (joinRows.length) {
-    await db.upsert('series_tags', joinRows, 'series_id,tag_id');
+    await db.upsert('video_tags', joinRows, 'video_id,tag_id');
   }
 }
 
 async function fetchAllExistingSourceUrls(db) {
   const existingSet = new Set();
   for (let page = 0; page < 10; page += 1) {
-    const { data } = await db.select('series', {
+    const { data } = await db.select('videos', {
       select: 'source_url',
       filters: { source_url: 'not.is.null' },
       order: 'created_at.desc',
@@ -873,7 +911,7 @@ async function fetchAllExistingSourceUrls(db) {
 }
 
 async function repairMissingThumbnails(db, maxRepairs = 3) {
-  const { data: brokenRows } = await db.select('series', {
+  const { data: brokenRows } = await db.select('videos', {
     select: 'id,source_url,thumbnail_url,streaming_url',
     filters: { source_url: 'not.is.null' },
     or: '(thumbnail_url.eq./assets/images/og-cover.svg,thumbnail_url.ilike.*flamingtext*)',
@@ -887,17 +925,19 @@ async function repairMissingThumbnails(db, maxRepairs = 3) {
   for (const row of brokenRows) {
     try {
       const html = await fetchTextLimited(row.source_url, 260000, 7500);
-      const extracted = extractSeriesFromHtml(html, row.source_url);
+      const extracted = extractVideoFromHtml(html, row.source_url);
       if (extracted.thumbUrl && isLikelyGoodThumbUrl(extracted.thumbUrl)) {
-        await db.update('series', { id: `eq.${row.id}` }, { thumbnail_url: extracted.thumbUrl });
+        await db.update('videos', { id: `eq.${row.id}` }, { thumbnail_url: extracted.thumbUrl });
         repaired += 1;
       } else {
-        await db.update('series', { id: `eq.${row.id}` }, { thumbnail_url: '/assets/images/og-cover.svg?checked=1' });
+        await db.update('videos', { id: `eq.${row.id}` }, { thumbnail_url: '/assets/images/og-cover.svg?checked=1' });
       }
     } catch {}
   }
   return repaired;
 }
+
+/* ---------------- UNIVERSAL SITEMAP + RSS + INDEX PARSER (NEWEST-FIRST) ---------------- */
 
 async function parseFeedOrSitemap(feedUrl, maxItems = 2000) {
   const xml = await fetchTextLimited(feedUrl, 1500000, 12000);
@@ -920,13 +960,16 @@ async function parseFeedOrSitemap(feedUrl, maxItems = 2000) {
       const loc = extractXmlTag(block, 'loc');
       const lastmod = extractXmlTag(block, 'lastmod');
       if (isValidHttpUrl(loc) && !isNonPostSitemapUrl(loc)) {
-        childEntries.push({ loc, lastmodMs: parseSafeDateMs(lastmod) });
+        childEntries.push({
+          loc,
+          lastmodMs: parseSafeDateMs(lastmod),
+        });
       }
       pos = end + 10;
     }
     childEntries.sort((a, b) => {
       if (b.lastmodMs !== a.lastmodMs) return b.lastmodMs - a.lastmodMs;
-      const score = (u) => (/series|video|post/i.test(u) ? 0 : 1);
+      const score = (u) => (/video|post|photo/i.test(u) ? 0 : 1);
       return score(a.loc) - score(b.loc);
     });
     return { isIndex: true, childUrls: childEntries.map((e) => e.loc), items: [] };
@@ -958,9 +1001,10 @@ async function parseFeedOrSitemap(feedUrl, maxItems = 2000) {
       if (isValidHttpUrl(loc)) {
         items.push({
           loc,
-          title: sanitizeText(title || 'Untitled Web Series', 180),
+          title: sanitizeText(title || 'Untitled Video', 180),
           desc: sanitizeText(desc, 2500),
           thumbUrl: isLikelyGoodThumbUrl(normThumb) ? normThumb : '',
+          xmlImages: [],
           streamUrl: isLikelyStreamOrEmbed(normalizeUrl(rawStream, loc)) ? normalizeUrl(rawStream, loc) : '',
           duration: 0,
           categoryName: cat,
@@ -995,9 +1039,14 @@ async function parseFeedOrSitemap(feedUrl, maxItems = 2000) {
       extractXmlTag(block, 'video:player_loc') ||
       extractXmlAttr(block, 'media:content', 'url');
     const streamUrl = normalizeUrl(rawStream, loc);
+
+    const xmlImages = extractAllXmlTags(block, 'image:loc', 30)
+      .map((u) => normalizeUrl(u, loc))
+      .filter((u) => isLikelyGoodThumbUrl(u));
+
     const rawThumb =
       extractXmlTag(block, 'video:thumbnail_loc') ||
-      extractXmlTag(block, 'image:loc') ||
+      xmlImages[0] ||
       extractXmlAttr(block, 'media:thumbnail', 'url');
     const normThumb = normalizeUrl(rawThumb, loc);
     const title = extractXmlTag(block, 'video:title') || (loc ? slugToTitle(loc) : '');
@@ -1013,9 +1062,10 @@ async function parseFeedOrSitemap(feedUrl, maxItems = 2000) {
     if (isValidHttpUrl(loc)) {
       items.push({
         loc,
-        title: sanitizeText(title || 'Untitled Web Series', 180),
+        title: sanitizeText(title || 'Untitled', 180),
         desc: sanitizeText(desc, 2500),
         thumbUrl: isLikelyGoodThumbUrl(normThumb) ? normThumb : '',
+        xmlImages,
         streamUrl: isLikelyStreamOrEmbed(streamUrl) ? streamUrl : '',
         duration,
         categoryName: xmlCategory,
@@ -1033,7 +1083,9 @@ async function parseFeedOrSitemap(feedUrl, maxItems = 2000) {
 
 export async function debugTestSitemap(arg1, arg2) {
   const targetUrl = typeof arg1 === 'string' ? arg1 : typeof arg2 === 'string' ? arg2 : '';
-  if (!isValidHttpUrl(targetUrl)) return { ok: false, error: 'Invalid sitemap URL' };
+  if (!isValidHttpUrl(targetUrl)) {
+    return { ok: false, error: 'Invalid sitemap URL' };
+  }
   try {
     const parsed = await parseFeedOrSitemap(targetUrl, 100);
     return {
@@ -1048,15 +1100,16 @@ export async function debugTestSitemap(arg1, arg2) {
   }
 }
 
-export async function purgePublicFeedCache(origin = 'https://uncutmoza.com') {
-  const cleanOrigin = String(origin || 'https://uncutmoza.com').replace(/\/+$/, '');
+export async function purgePublicFeedCache(origin = 'https://desixplay.site') {
+  const cleanOrigin = String(origin || 'https://desixplay.site').replace(/\/+$/, '');
   const urlsToPurge = [
     `${cleanOrigin}/`,
     `${cleanOrigin}/index.html`,
-    `${cleanOrigin}/api/public/config`,
-    `${cleanOrigin}/api/series?limit=24&page=1&sort=newest`,
-    `${cleanOrigin}/api/series?limit=24&page=1&sort=popular`,
-    `${cleanOrigin}/api/series?featured=true&limit=8`,
+    `${cleanOrigin}/api/videos?limit=24&page=1&sort=newest`,
+    `${cleanOrigin}/api/videos?limit=24&page=1&sort=popular`,
+    `${cleanOrigin}/api/videos?limit=24&page=1&access=free&sort=newest`,
+    `${cleanOrigin}/api/videos?limit=24&page=1&access=premium&sort=newest`,
+    `${cleanOrigin}/api/videos?featured=true&limit=5`,
     `${cleanOrigin}/api/categories`,
   ];
   await Promise.all(
@@ -1072,14 +1125,6 @@ export async function runSitemapSync(db, { force = false, origin = '' } = {}) {
   const cfg = cfgRow?.value || {};
   if (!force && cfg.enabled !== true) {
     return { ok: true, skipped: true, reason: 'Sitemap auto-sync is disabled.' };
-  }
-
-  if (!force && cfg.last_synced_at) {
-    const intervalMins = Math.max(15, Number.parseInt(cfg.sync_interval_minutes || '60', 10) || 60);
-    const lastMs = Date.parse(cfg.last_synced_at);
-    if (Number.isFinite(lastMs) && Date.now() - lastMs < intervalMins * 60_000 - 45_000) {
-      return { ok: true, skipped: true, reason: `Waiting for ${intervalMins}m interval.` };
-    }
   }
 
   let externalFetches = 0;
@@ -1098,7 +1143,7 @@ export async function runSitemapSync(db, { force = false, origin = '' } = {}) {
   }
 
   if (rawSources.length === 0) {
-    return { ok: false, error: 'No valid post/series sitemap URLs configured.' };
+    return { ok: false, error: 'No valid post/video/photos sitemap URLs configured.' };
   }
 
   const repairedThumbs = await repairMissingThumbnails(db, 3).catch(() => 0);
@@ -1127,14 +1172,17 @@ export async function runSitemapSync(db, { force = false, origin = '' } = {}) {
   }
 
   if (sources.length === 0) {
-    return { ok: false, error: errors[0] || 'Could not load any sitemaps.' };
+    return { ok: false, error: errors[0] || 'Could not load any post/video/photo sitemaps.' };
   }
 
   const maxPerSync = Math.max(1, Math.min(20, Number.parseInt(cfg.max_items_per_sync || '15', 10) || 15));
+  const defaultAccess = cfg.default_access === 'premium' ? 'premium' : 'free';
 
   const [existingSet, { data: allCategories }] = await Promise.all([
     fetchAllExistingSourceUrls(db),
-    db.select('categories', { order: 'sort_order.asc,created_at.asc' }),
+    db.select('categories', {
+      order: 'sort_order.asc,created_at.asc',
+    }),
   ]);
 
   const categoriesList = [...(allCategories || [])];
@@ -1171,88 +1219,99 @@ export async function runSitemapSync(db, { force = false, origin = '' } = {}) {
         if (importedCount >= maxPerSync || externalFetches >= maxExternalFetches) break;
         if (existingSet.has(item.loc)) continue;
 
+        const isPhotoPost = isPhotoSitemapOrUrl(smUrl, item.loc);
         let finalStream = item.streamUrl;
-        let finalStreamsList = item.streamUrl ? [item.streamUrl] : [];
-        let finalDownload = '';
         let finalThumb = item.thumbUrl;
         let finalTitle = item.title;
         let finalDesc = item.desc;
         let finalCategory = item.categoryName;
         let finalDuration = item.duration || 0;
         let finalTags = [...(item.tags || [])];
+        let htmlGallery = [];
 
-        const needsHtmlForStream = !finalStream || !finalThumb || !finalDesc || !finalDuration;
+        const needsHtmlForMedia = isPhotoPost
+          ? item.xmlImages.length < 2 || !finalTitle || !finalDesc
+          : !finalStream || !finalThumb || !finalDesc || !finalDuration;
         const needsHtmlForCat = !finalCategory && !findMatchingExistingCategory(categoriesList, finalTitle, finalDesc, item.loc);
 
-        if (needsHtmlForStream || needsHtmlForCat) {
+        if (needsHtmlForMedia || needsHtmlForCat) {
           if (externalFetches >= maxExternalFetches) break;
           externalFetches += 1;
           try {
             const html = await fetchTextLimited(item.loc, 260000, 8000);
-            const resolved = extractSeriesFromHtml(html, item.loc);
+            const resolved = extractVideoFromHtml(html, item.loc);
             if (!finalStream && resolved.streamUrl) finalStream = resolved.streamUrl;
-            if (resolved.streams?.length) finalStreamsList = resolved.streams;
-            if (resolved.downloadUrl) finalDownload = resolved.downloadUrl;
             if (!finalThumb && resolved.thumbUrl) finalThumb = resolved.thumbUrl;
-            if ((!finalTitle || finalTitle === 'Web Series') && resolved.title) finalTitle = resolved.title;
+            if ((!finalTitle || finalTitle === 'Video' || finalTitle === 'Untitled') && resolved.title) finalTitle = resolved.title;
             if (!finalDesc && resolved.description) finalDesc = resolved.description;
             if (!finalCategory && resolved.categoryName) finalCategory = resolved.categoryName;
             if (!finalDuration && resolved.durationSeconds) finalDuration = resolved.durationSeconds;
             if (resolved.tags?.length) finalTags.push(...resolved.tags);
+            if (resolved.galleryImages?.length) htmlGallery = resolved.galleryImages;
           } catch {}
         }
 
-        if (!finalStream && finalStreamsList.length === 0) continue;
-        if (!finalThumb) finalThumb = '/assets/images/og-cover.svg';
+        const gallerySet = new Set();
+        for (const u of htmlGallery) gallerySet.add(u);
+        for (const u of item.xmlImages || []) gallerySet.add(u);
+        if (finalThumb && !finalThumb.includes('og-cover.svg')) gallerySet.add(finalThumb);
+        const galleryPhotos = Array.from(gallerySet).slice(0, 40);
 
-        const ottName = detectOttNetwork(finalTitle, finalDesc, finalCategory, item.loc, cfg.default_ott_network || '');
+        const importAsGallery = !finalStream && (isPhotoPost || galleryPhotos.length >= 2) && galleryPhotos.length > 0;
+
+        if (!finalStream && !importAsGallery) continue;
+
+        if (importAsGallery) {
+          finalStream = galleryPhotos[0];
+          if (!finalThumb) finalThumb = galleryPhotos[0];
+          if (!finalCategory) finalCategory = 'Photos';
+          finalTags.push('Photos', 'Gallery');
+        } else if (!finalThumb) {
+          finalThumb = '/assets/images/og-cover.svg';
+        }
+
         const catObj = await resolveOrCreateCategory(
           db,
           categoryCache,
           categoriesList,
-          finalCategory || ottName,
+          finalCategory,
           finalTitle,
           finalDesc,
           item.loc,
           cfg.default_category_id || null
         );
 
-        const episodesPayload = finalStreamsList.map((sUrl, epIdx) => ({
-          label: finalStreamsList.length > 1 ? `Episode ${epIdx + 1}` : 'Full Episode',
-          streaming_url: sUrl,
-          download_url: /\.(?:mp4|webm|mov)(?:[?#]|$)/i.test(sUrl) ? sUrl : '',
-        }));
-
-        const autoTags = buildAutoTags(finalTitle, catObj?.name || finalCategory, ottName, finalTags);
-        const seoDescription = buildSeoDescription(finalTitle, finalDesc, catObj?.name || finalCategory, ottName, episodesPayload.length, autoTags);
+        const autoTags = buildAutoTags(finalTitle, catObj?.name || finalCategory, finalTags);
+        const seoDescription = buildSeoDescription(finalTitle, finalDesc, catObj?.name || finalCategory, autoTags, importAsGallery);
         const createdAtIso = new Date(Date.now() - importedCount * 1000).toISOString();
+        const partsPayload = importAsGallery
+          ? galleryPhotos.map((imgUrl, pIdx) => ({ label: `Photo ${pIdx + 1}`, streaming_url: imgUrl }))
+          : [];
 
-        const { data: insertedRows, error: insErr } = await db.insert('series', {
+        const { data: insertedRows, error: insErr } = await db.insert('videos', {
           title: sanitizeText(finalTitle, 180),
           slug: slugify(finalTitle, true),
           description: seoDescription,
           category_id: catObj?.id || null,
-          ott_network: ottName,
-          language: 'Hindi',
-          quality: 'HD',
           thumbnail_url: finalThumb,
-          streaming_url: finalStream || episodesPayload[0]?.streaming_url || '',
-          download_url: finalDownload,
-          duration_seconds: finalDuration,
-          episodes: episodesPayload,
+          streaming_url: finalStream,
+          download_url: '',
+          duration_seconds: importAsGallery ? 0 : finalDuration,
+          access_level: defaultAccess,
           is_published: true,
           source_url: item.loc,
           sitemap_source: smUrl,
+          parts: partsPayload,
           created_at: createdAtIso,
         });
 
         if (insErr) {
-          errors.push(`DB insert: ${insErr.message}`);
+          errors.push(`DB insert failed: ${insErr.message}`);
         } else if (insertedRows?.[0]?.id) {
           importedCount += 1;
           existingSet.add(item.loc);
           if (autoTags.length) {
-            pendingTagLinks.push({ seriesId: insertedRows[0].id, tags: autoTags });
+            pendingTagLinks.push({ videoId: insertedRows[0].id, tags: autoTags });
           }
         }
       }
@@ -1264,14 +1323,14 @@ export async function runSitemapSync(db, { force = false, origin = '' } = {}) {
   await batchAttachTags(db, pendingTagLinks).catch(() => {});
 
   if (importedCount > 0 || repairedThumbs > 0) {
-    await purgePublicFeedCache(origin || 'https://uncutmoza.com');
+    await purgePublicFeedCache(origin || 'https://desixplay.site');
   }
 
   const nextSourceIndex = (lastScannedIdx + 1) % sources.length;
   const newCategoriesCount = categoriesList.length - initialCatCount;
   const errDetail = errors.length ? ` | Errors: ${errors.slice(0, 2).join('; ')}` : '';
   const summary =
-    `Imported ${importedCount} web series` +
+    `Imported ${importedCount} items` +
     (repairedThumbs > 0 ? `, repaired ${repairedThumbs} thumbs` : '') +
     (newCategoriesCount > 0 ? `, +${newCategoriesCount} categories` : '') +
     ` (Total tracked: ${existingSet.size})` +
